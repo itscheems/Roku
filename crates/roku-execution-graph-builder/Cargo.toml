@@ -7,4 +7,5 @@ authors.workspace = true
 
 [dependencies]
 roku-common-types = { path = "../roku-common-types" }
+roku-resource-catalog = { path = "../roku-resource-catalog" }
 thiserror = "2"
