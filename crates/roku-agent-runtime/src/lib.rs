@@ -15,11 +15,16 @@
 //! Capability-aware dynamic agent runtime.
 
 mod result;
+mod router;
 mod runtime;
 mod tool_config;
 mod tools;
 mod workers;
 
 pub use roku_plugin_core::PluginRegistrySnapshot;
+pub use router::{
+	DirectRouteExecutionResult, DirectRoutePlan, EscalationAction, EscalationReason, IntentFamily,
+	RouteDecision, RouteDecisionResult, RouteEscalationPlan, RouteRisk, RouteScratchpad,
+};
 pub use runtime::{AgentWorker, GenericAgentRuntime, RuntimeWorker};
 pub use tool_config::{BuiltinToolRole, ConfiguredTool, ToolCatalogConfig, ToolCatalogConfigError};
