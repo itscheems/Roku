@@ -14,7 +14,7 @@
 
 use thiserror::Error;
 
-use roku_mcp_bridge::McpError;
+use roku_plugin_mcp::McpError;
 
 #[derive(Debug, Error)]
 pub enum CodingProviderError {
