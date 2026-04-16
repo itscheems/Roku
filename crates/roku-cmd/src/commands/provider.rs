@@ -26,8 +26,9 @@ use crate::storage::LocalStorageLayout;
 ///
 /// When `[runtime.llm].provider` is set, `build_live_runtime` ignores
 /// `auth.active_provider` (see `crates/roku-cmd/src/runtime.rs` provider
-/// selection). `/provider` must surface this to avoid misreporting.
-fn runtime_explicit_provider() -> Option<&'static str> {
+/// selection). Both `/provider` and `/switch` use this to refuse cross-provider
+/// switching when the provider is pinned.
+pub(crate) fn runtime_explicit_provider() -> Option<&'static str> {
 	let layout = LocalStorageLayout::from_env();
 	let configs = load_runtime_configs(&layout).ok()?;
 	configs

@@ -39,9 +39,17 @@ use super::AuthError;
 // Schema types
 // ---------------------------------------------------------------------------
 
+/// Current schema version written to `auth.json`.
+const AUTH_SCHEMA_VERSION: u32 = 2;
+
 /// Top-level structure stored in `auth.json`.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuthFile {
+	/// Schema version marker. Absent or 0 in v1 files, 2 in v2+.
+	/// Migration is shape-based (see [`deserialize_credentials`]), so this field
+	/// is informational — it aids future tooling and manual inspection.
+	#[serde(default)]
+	pub schema_version: u32,
 	/// The provider that is currently active, e.g. `"openai"`.
 	pub active_provider: Option<String>,
 	/// Label of the active account within the active provider.
@@ -52,6 +60,17 @@ pub struct AuthFile {
 	/// Each provider maps to one or more credentials (multi-account).
 	#[serde(default, deserialize_with = "deserialize_credentials")]
 	pub credentials: HashMap<String, Vec<CredentialEntry>>,
+}
+
+impl Default for AuthFile {
+	fn default() -> Self {
+		Self {
+			schema_version: AUTH_SCHEMA_VERSION,
+			active_provider: None,
+			active_account: None,
+			credentials: HashMap::new(),
+		}
+	}
 }
 
 impl AuthFile {
@@ -252,7 +271,18 @@ impl AuthStore {
 				.map_err(|e| AuthError::Storage(format!("create auth dir: {e}")))?;
 		}
 
-		let json = serde_json::to_string_pretty(auth)
+		// Stamp the current schema version so the on-disk file always
+		// carries the version marker, even if the caller loaded a v1 file.
+		let mut stamped;
+		let to_write = if auth.schema_version != AUTH_SCHEMA_VERSION {
+			stamped = auth.clone();
+			stamped.schema_version = AUTH_SCHEMA_VERSION;
+			&stamped
+		} else {
+			auth
+		};
+
+		let json = serde_json::to_string_pretty(to_write)
 			.map_err(|e| AuthError::Storage(format!("serialize auth.json: {e}")))?;
 
 		// Atomic write: write to temp sibling → fsync → rename over target.
@@ -363,6 +393,7 @@ mod tests {
 			active_provider: Some("openai".to_string()),
 			active_account: Some("user@example.com".to_string()),
 			credentials: HashMap::new(),
+			..Default::default()
 		};
 		auth.upsert_credential(
 			"openai",
@@ -382,6 +413,7 @@ mod tests {
 		store.save(&auth).expect("save");
 
 		let loaded = store.load().expect("load").expect("some");
+		assert_eq!(loaded.schema_version, 2);
 		assert_eq!(loaded.active_provider.as_deref(), Some("openai"));
 		assert_eq!(loaded.active_account.as_deref(), Some("user@example.com"));
 
@@ -471,6 +503,9 @@ mod tests {
 		let store = AuthStore::at(&path);
 		let loaded = store.load().expect("load").expect("some");
 
+		// v1 file has no schema_version field → defaults to 0 on load.
+		assert_eq!(loaded.schema_version, 0);
+
 		// Should have migrated the single entry into a vec.
 		let entries = loaded.credentials.get("openai").expect("openai entries");
 		assert_eq!(entries.len(), 1);
@@ -481,6 +516,11 @@ mod tests {
 			panic!("expected OAuth");
 		};
 		assert_eq!(access_token, "sk-old");
+
+		// Save stamps schema_version=2; reload should see it.
+		store.save(&loaded).expect("save");
+		let reloaded = store.load().expect("reload").expect("some");
+		assert_eq!(reloaded.schema_version, 2);
 	}
 
 	#[test]

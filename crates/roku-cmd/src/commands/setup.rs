@@ -18,6 +18,7 @@ use roku_agent_runtime::RuntimeService;
 
 use crate::CommandError;
 use crate::auth::{AuthStore, CredentialEntry, IdTokenClaims};
+use crate::commands::provider::runtime_explicit_provider;
 use crate::display::{credential_summary, print_auth_status};
 use crate::input::{SelectionItem, read_text_input, run_selection};
 use crate::runtime::{
@@ -134,10 +135,15 @@ pub(crate) fn handle_switch_command(service: &mut RuntimeService) -> bool {
 	};
 
 	// Build flat list of (provider, entry) tuples sorted by provider name.
+	// When runtime.toml pins the provider, only show accounts for that provider.
+	let pinned = runtime_explicit_provider();
 	let mut flat: Vec<(&str, &CredentialEntry)> = Vec::new();
 	let mut providers: Vec<&String> = auth.credentials.keys().collect();
 	providers.sort();
 	for provider in &providers {
+		if pinned.is_some_and(|p| p != provider.as_str()) {
+			continue;
+		}
 		if let Some(creds) = auth.credentials.get(*provider) {
 			for entry in creds {
 				flat.push((provider.as_str(), entry));
@@ -203,7 +209,11 @@ pub(crate) fn handle_switch_command(service: &mut RuntimeService) -> bool {
 		}
 		Err(e) => {
 			eprintln!("[switch] Failed to rebuild service: {e}");
-			let _ = auth_store.save(&auth);
+			if let Err(re) = auth_store.save(&auth) {
+				eprintln!("[switch] Failed to roll back auth store: {re}");
+			} else {
+				eprintln!("[switch] Rolled back to previous account.");
+			}
 			false
 		}
 	}
